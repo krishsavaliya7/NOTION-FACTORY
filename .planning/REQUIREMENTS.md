@@ -12,7 +12,7 @@
 
 ### Creation
 - [x] **CREA-01**: Implement Trend Research logic to scrape platforms/identify high-value Notion template topics.
-- [ ] **CREA-02**: Build Template Generation logic that structures Markdown content for the chosen topics.
+- [x] **CREA-02**: Build Template Generation logic that structures Markdown content for the chosen topics.
 - [ ] **CREA-03**: Integrate with Notion to automatically publish the generated template (via free APIs or browser automation).
 
 ### Outreach
@@ -43,7 +43,7 @@
 | ORCH-02 | Phase 1 | Complete |
 | ORCH-03 | Phase 3 | Pending |
 | CREA-01 | Phase 1 | Complete |
-| CREA-02 | Phase 1 | Pending |
+| CREA-02 | Phase 1 | Complete |
 | CREA-03 | Phase 1 | Pending |
 | OUTR-01 | Phase 2 | Pending |
 | OUTR-02 | Phase 2 | Pending |
