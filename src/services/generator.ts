@@ -30,9 +30,24 @@ export interface PlannedTemplate {
   pages: PlannedPage[];
 }
 
+export interface GeneratedPageContent {
+  page_id: string;
+  title: string;
+  markdown: string;
+}
+
+export interface GeneratedTemplatePayload {
+  plan: PlannedTemplate;
+  pages: GeneratedPageContent[];
+}
+
 const PLANNER_SYSTEM_PROMPT =
   "You are a Notion template planner agent. Return strict JSON only with keys template_title, template_purpose, datasets, pages. " +
   "Create flexible, niche-specific structure based on the provided pain point. Avoid generic boilerplate layouts.";
+
+const WORKER_SYSTEM_PROMPT =
+  "You are a Notion template content worker. Return markdown only. " +
+  "Write practical, implementation-ready content for one page based on the planner structure and audience pain point.";
 
 const DEFAULT_ANTHROPIC_MODELS = [
   "claude-sonnet-4-5",
@@ -250,4 +265,76 @@ export async function planTemplateStructure(input: PlannerInput): Promise<Planne
   } catch {
     return fallbackPlannedTemplate(input);
   }
+}
+
+function fallbackPageMarkdown(page: PlannedPage, plannerInput: PlannerInput): string {
+  const sectionBullets = page.sections.map((section) => `- ${section}`).join("\n");
+
+  return [
+    `# ${page.title}`,
+    "",
+    `## Outcome`,
+    `${page.goal}.`,
+    "",
+    `## Audience`,
+    `${plannerInput.target_audience}`,
+    "",
+    `## Problem To Solve`,
+    `${plannerInput.pain_point}`,
+    "",
+    "## Sections",
+    sectionBullets,
+    "",
+    "## First Actions",
+    `1. Customize this page for ${plannerInput.topic}.`,
+    "2. Link page sections to the main workflow database.",
+    "3. Review weekly and archive stale blocks."
+  ].join("\n");
+}
+
+function normalizeMarkdown(value: string): string {
+  const normalized = value.replace(/\r\n/g, "\n").trim();
+  return normalized || "# Untitled\n\nNo content generated.";
+}
+
+export async function generatePageContent(
+  plannerInput: PlannerInput,
+  plan: PlannedTemplate,
+  page: PlannedPage
+): Promise<GeneratedPageContent> {
+  const userPrompt =
+    `Template title: ${plan.template_title}\n` +
+    `Template purpose: ${plan.template_purpose}\n` +
+    `Topic: ${plannerInput.topic}\n` +
+    `Target audience: ${plannerInput.target_audience}\n` +
+    `Pain point: ${plannerInput.pain_point}\n` +
+    `Page title: ${page.title}\n` +
+    `Page goal: ${page.goal}\n` +
+    `Sections: ${page.sections.join(", ")}\n\n` +
+    "Generate markdown for this single page. Include practical guidance, checklists, and examples tied to the topic.";
+
+  const raw = await runAgent(WORKER_SYSTEM_PROMPT, userPrompt);
+
+  return {
+    page_id: page.id,
+    title: page.title,
+    markdown: normalizeMarkdown(raw ?? fallbackPageMarkdown(page, plannerInput))
+  };
+}
+
+export async function populateTemplatePages(
+  plannerInput: PlannerInput,
+  plan: PlannedTemplate
+): Promise<GeneratedTemplatePayload> {
+  const pages: GeneratedPageContent[] = [];
+
+  for (const page of plan.pages) {
+    const content = await generatePageContent(plannerInput, plan, page);
+    pages.push(content);
+  }
+
+  return {
+    plan,
+    pages
+  };
 }
