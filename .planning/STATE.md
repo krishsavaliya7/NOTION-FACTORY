@@ -12,8 +12,8 @@ See: .planning/PROJECT.md (updated 2026-03-06)
 ### Phase 1: Core Foundation & Creation Logic
 - Status: In Progress
 - Goal: Build the state tracking, trend research, and programmatic Notion template generation capabilities.
-- Completed in this execution: `01-state-tracking-PLAN.md` (SQLite schema, state service, and verification script).
-- Next plan: `02-trend-research-PLAN.md`
+- Completed in this execution: `01-state-tracking-PLAN.md`, `02-trend-research-PLAN.md` (Playwright trend scraping, LLM extraction, and idea insertion).
+- Next plan: `03-template-generation-PLAN.md`
 
 ### Phase 2: Browser Automation & Outreach
 - Status: Pending
@@ -26,16 +26,18 @@ See: .planning/PROJECT.md (updated 2026-03-06)
 ## Current Position
 
 - Phase: `01-core-foundation-creation-logic`
-- Last completed plan: `01-state-tracking-PLAN.md`
-- Generated summary: `.planning/phases/01-core-foundation-creation-logic/01-state-tracking-SUMMARY.md`
+- Last completed plan: `02-trend-research-PLAN.md`
+- Generated summary: `.planning/phases/01-core-foundation-creation-logic/02-trend-research-SUMMARY.md`
 
 ## Decisions Recorded
 
 - Use SQLite with WAL mode for local durable lifecycle tracking without paid infrastructure.
 - Centralize state transitions and reporting in `src/services/state.ts` to keep orchestrator flow simple.
+- Use Playwright-first Reddit scraping with fallback retrieval to keep trend discovery reliable across runtime constraints.
+- Parse trend text into strict `topic_name`/`target_audience`/`pain_point` JSON before inserting ideas into state.
 
 ## Session Continuity
 
 - Last session: 2026-03-06
-- Stopped at: Completed 01-01-PLAN.md
+- Stopped at: Completed 01-02-PLAN.md
 - Resume file: None

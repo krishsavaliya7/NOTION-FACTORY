@@ -11,7 +11,7 @@
 - [ ] **ORCH-03**: Create a Daily Execution Loop that runs the end-to-end pipeline (Research -> Create -> Outreach) autonomously.
 
 ### Creation
-- [ ] **CREA-01**: Implement Trend Research logic to scrape platforms/identify high-value Notion template topics.
+- [x] **CREA-01**: Implement Trend Research logic to scrape platforms/identify high-value Notion template topics.
 - [ ] **CREA-02**: Build Template Generation logic that structures Markdown content for the chosen topics.
 - [ ] **CREA-03**: Integrate with Notion to automatically publish the generated template (via free APIs or browser automation).
 
@@ -42,7 +42,7 @@
 | ORCH-01 | Phase 3 | Pending |
 | ORCH-02 | Phase 1 | Complete |
 | ORCH-03 | Phase 3 | Pending |
-| CREA-01 | Phase 1 | Pending |
+| CREA-01 | Phase 1 | Complete |
 | CREA-02 | Phase 1 | Pending |
 | CREA-03 | Phase 1 | Pending |
 | OUTR-01 | Phase 2 | Pending |
