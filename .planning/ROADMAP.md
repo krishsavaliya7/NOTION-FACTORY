@@ -12,7 +12,7 @@
 
 ### Phase Details
 
-**Phase 1: Core Foundation & Creation Logic**
+### Phase 1: Core Foundation & Creation Logic
 Goal: Build the state tracking, trend research, and programmatic Notion template generation capabilities using existing agent skills logic.
 Requirements: ORCH-02, CREA-01, CREA-02, CREA-03
 Success criteria:
@@ -20,7 +20,7 @@ Success criteria:
 2. Template content is generated via LLM and successfully published/integrated into Notion.
 3. System state (e.g. SQLite database) records the newly created template.
 
-**Phase 2: Browser Automation & Outreach**
+### Phase 2: Browser Automation & Outreach
 Goal: Implement the Playwright-based system for social account login, prospect discovery, and conversational DMs without hitting paid APIs.
 Requirements: OUTR-01, OUTR-02, OUTR-03
 Success criteria:
@@ -28,9 +28,15 @@ Success criteria:
 2. System identifies at least one target prospect based on a keyword search.
 3. Conversational negotiation logic sends an initial DM and processes a simulated reply appropriately.
 
-**Phase 3: Orchestration & Execution Loop**
+### Phase 3: Orchestration & Execution Loop
 Goal: Tie the pipeline together with a manager layer that runs the end-to-end loop autonomously 24/7.
 Requirements: ORCH-01, ORCH-03
 Success criteria:
 1. Manager agent successfully delegates the "Research -> Create" task to the creation logic.
 2. Manager seamlessly triggers the "Outreach" logic after a template is published, completing a full autonomous loop cycle.
+
+## Plan Progress
+
+| Phase | Plans Complete | Total Plans | Status | Last Update |
+|-------|----------------|-------------|--------|-------------|
+| 01-core-foundation-creation-logic | 1 | 3 | In Progress | 2026-03-06 |
