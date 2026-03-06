@@ -72,7 +72,8 @@ Each task was committed atomically:
 None - plan executed exactly as written.
 
 ## Issues Encountered
-None.
+- `gsd-tools state advance-plan/update-progress/record-metric` expected a different `STATE.md` schema and returned parse errors.
+- Resolved by updating `STATE.md` manually while still applying `roadmap update-plan-progress` and `requirements mark-complete` via CLI.
 
 ## Authentication Gates
 None.
