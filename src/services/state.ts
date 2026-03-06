@@ -13,6 +13,7 @@ type RawNotionTemplateRow = {
   notion_share_link: string | null;
   created_at: string;
   prospects: string;
+  generated_content: string | null;
   last_successful_step: string | null;
   error_log: string | null;
 };
@@ -26,6 +27,18 @@ function parseProspects(raw: string): string[] {
   }
 }
 
+function parseGeneratedContent(raw: string | null): unknown | null {
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 function toRecord(row: RawNotionTemplateRow): NotionTemplateRecord {
   return {
     id: row.id,
@@ -35,9 +48,20 @@ function toRecord(row: RawNotionTemplateRow): NotionTemplateRecord {
     notion_share_link: row.notion_share_link,
     created_at: row.created_at,
     prospects: parseProspects(row.prospects),
+    generated_content: parseGeneratedContent(row.generated_content),
     last_successful_step: row.last_successful_step,
     error_log: row.error_log
   };
+}
+
+export async function getTemplateById(id: number): Promise<NotionTemplateRecord | null> {
+  const db = await getDb();
+  const row = await db.get<RawNotionTemplateRow>(
+    "SELECT * FROM notion_templates WHERE id = ?",
+    id
+  );
+
+  return row ? toRecord(row) : null;
 }
 
 export async function createIdea(topic: string): Promise<NotionTemplateRecord> {
@@ -96,6 +120,22 @@ export async function recordSuccess(id: number, step: string): Promise<void> {
       WHERE id = ?
     `,
     normalizedStep,
+    id
+  );
+}
+
+export async function storeGeneratedContent(id: number, payload: unknown): Promise<void> {
+  const db = await getDb();
+  const serialized = JSON.stringify(payload);
+
+  await db.run(
+    `
+      UPDATE notion_templates
+      SET generated_content = ?, last_successful_step = ?, error_log = NULL
+      WHERE id = ?
+    `,
+    serialized,
+    "template-content-generated",
     id
   );
 }

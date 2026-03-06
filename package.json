@@ -6,6 +6,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "verify:state": "tsx src/scripts/verify-state.ts",
+    "verify:generator": "tsx src/scripts/verify-generator.ts",
+    "generate:template": "tsx src/services/generator.ts",
     "scrape:trends": "tsx src/services/scraper.ts",
     "scrape:reddit": "tsx src/services/scraper.ts reddit \"how to organize\""
   },

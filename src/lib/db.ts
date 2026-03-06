@@ -19,10 +19,20 @@ const CREATE_TABLE_SQL = `
     notion_share_link TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     prospects TEXT NOT NULL DEFAULT '[]',
+    generated_content TEXT,
     last_successful_step TEXT,
     error_log TEXT
   );
 `;
+
+async function ensureGeneratedContentColumn(db: SqliteDb): Promise<void> {
+  const columns = await db.all<Array<{ name: string }>>("PRAGMA table_info(notion_templates)");
+  const hasGeneratedContent = columns.some((column) => column.name === "generated_content");
+
+  if (!hasGeneratedContent) {
+    await db.exec("ALTER TABLE notion_templates ADD COLUMN generated_content TEXT;");
+  }
+}
 
 export async function initDb(): Promise<SqliteDb> {
   if (dbInstance) {
@@ -39,6 +49,7 @@ export async function initDb(): Promise<SqliteDb> {
   await db.exec("PRAGMA journal_mode = WAL;");
   await db.exec("PRAGMA foreign_keys = ON;");
   await db.exec(CREATE_TABLE_SQL);
+  await ensureGeneratedContentColumn(db);
 
   dbInstance = db;
   return db;

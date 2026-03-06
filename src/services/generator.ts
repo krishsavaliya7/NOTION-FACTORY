@@ -1,4 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
+import {
+  getTemplateById,
+  logError,
+  recordSuccess,
+  storeGeneratedContent,
+  updateStatus
+} from "./state";
 
 export interface PlannerInput {
   topic: string;
@@ -41,6 +48,11 @@ export interface GeneratedTemplatePayload {
   pages: GeneratedPageContent[];
 }
 
+export interface TemplateGenerationResult extends GeneratedTemplatePayload {
+  topic_id: number;
+  generated_at: string;
+}
+
 const PLANNER_SYSTEM_PROMPT =
   "You are a Notion template planner agent. Return strict JSON only with keys template_title, template_purpose, datasets, pages. " +
   "Create flexible, niche-specific structure based on the provided pain point. Avoid generic boilerplate layouts.";
@@ -50,9 +62,7 @@ const WORKER_SYSTEM_PROMPT =
   "Write practical, implementation-ready content for one page based on the planner structure and audience pain point.";
 
 const DEFAULT_ANTHROPIC_MODELS = [
-  "claude-sonnet-4-5",
-  "claude-3-7-sonnet-latest",
-  "claude-3-5-haiku-20241022"
+  "claude-sonnet-4-5"
 ] as const;
 
 export function getAnthropicClient(): Anthropic | null {
@@ -337,4 +347,63 @@ export async function populateTemplatePages(
     plan,
     pages
   };
+}
+
+function inferPlannerInput(topic: string): PlannerInput {
+  return {
+    topic,
+    target_audience: "Independent creators and small teams",
+    pain_point: "Losing context between planning and execution across multiple projects"
+  };
+}
+
+export async function generateTemplateContent(topicId: number): Promise<TemplateGenerationResult> {
+  const record = await getTemplateById(topicId);
+  if (!record) {
+    throw new Error(`Template topic ${topicId} not found`);
+  }
+
+  await updateStatus(topicId, "generating");
+  await recordSuccess(topicId, "generation-started");
+
+  try {
+    const plannerInput = inferPlannerInput(record.topic);
+    const plan = await planTemplateStructure(plannerInput);
+    const payload = await populateTemplatePages(plannerInput, plan);
+
+    const result: TemplateGenerationResult = {
+      ...payload,
+      topic_id: topicId,
+      generated_at: new Date().toISOString()
+    };
+
+    await storeGeneratedContent(topicId, result);
+    await recordSuccess(topicId, "generation-complete");
+
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await logError(topicId, `Template generation failed: ${message}`);
+    throw error;
+  }
+}
+
+async function runFromCli(): Promise<void> {
+  const [, , rawTopicId] = process.argv;
+  const topicId = Number.parseInt(rawTopicId ?? "", 10);
+
+  if (!Number.isInteger(topicId) || topicId <= 0) {
+    throw new Error("Usage: tsx src/services/generator.ts <topicId>");
+  }
+
+  const result = await generateTemplateContent(topicId);
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+}
+
+if (require.main === module) {
+  runFromCli().catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`generate:template failed: ${message}\n`);
+    process.exitCode = 1;
+  });
 }

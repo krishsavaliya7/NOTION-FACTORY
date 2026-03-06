@@ -16,6 +16,7 @@ export interface NotionTemplateRecord {
   notion_share_link: string | null;
   created_at: string;
   prospects: string[];
+  generated_content: unknown | null;
   last_successful_step: string | null;
   error_log: string | null;
 }
