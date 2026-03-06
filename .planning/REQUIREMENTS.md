@@ -39,21 +39,21 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| ORCH-01 | | Pending |
-| ORCH-02 | | Pending |
-| ORCH-03 | | Pending |
-| CREA-01 | | Pending |
-| CREA-02 | | Pending |
-| CREA-03 | | Pending |
-| OUTR-01 | | Pending |
-| OUTR-02 | | Pending |
-| OUTR-03 | | Pending |
+| ORCH-01 | Phase 3 | Pending |
+| ORCH-02 | Phase 1 | Pending |
+| ORCH-03 | Phase 3 | Pending |
+| CREA-01 | Phase 1 | Pending |
+| CREA-02 | Phase 1 | Pending |
+| CREA-03 | Phase 1 | Pending |
+| OUTR-01 | Phase 2 | Pending |
+| OUTR-02 | Phase 2 | Pending |
+| OUTR-03 | Phase 2 | Pending |
 
 **Coverage:**
 - v1 requirements: 9 total
-- Mapped to phases: 0
-- Unmapped: 9 ⚠️
+- Mapped to phases: 9
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-03-06*
-*Last updated: 2026-03-06 after initial definition*
+*Last updated: 2026-03-06 after roadmap creation*
