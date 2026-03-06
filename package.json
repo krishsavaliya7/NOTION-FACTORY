@@ -5,9 +5,12 @@
   "description": "Core foundation services for FACTORY automation",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "verify:state": "tsx src/scripts/verify-state.ts"
+    "verify:state": "tsx src/scripts/verify-state.ts",
+    "scrape:trends": "tsx src/services/scraper.ts",
+    "scrape:reddit": "tsx src/services/scraper.ts reddit \"how to organize\""
   },
   "dependencies": {
+    "playwright": "^1.58.2",
     "sqlite": "^5.1.1",
     "sqlite3": "^5.1.7"
   },
