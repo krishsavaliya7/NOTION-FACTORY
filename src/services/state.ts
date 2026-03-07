@@ -2,7 +2,9 @@ import { getDb } from "../lib/db";
 import type {
   NotionTemplateRecord,
   NotionTemplateStatus,
-  OwnerReport
+  OwnerReport,
+  ProspectRecord,
+  ProspectStatus
 } from "../types";
 
 type RawNotionTemplateRow = {
@@ -11,6 +13,7 @@ type RawNotionTemplateRow = {
   status: NotionTemplateStatus;
   gumroad_link: string | null;
   notion_share_link: string | null;
+  next_retry_at: string | null;
   created_at: string;
   prospects: string;
   generated_content: string | null;
@@ -46,12 +49,18 @@ function toRecord(row: RawNotionTemplateRow): NotionTemplateRecord {
     status: row.status,
     gumroad_link: row.gumroad_link,
     notion_share_link: row.notion_share_link,
+    next_retry_at: row.next_retry_at,
     created_at: row.created_at,
     prospects: parseProspects(row.prospects),
     generated_content: parseGeneratedContent(row.generated_content),
     last_successful_step: row.last_successful_step,
     error_log: row.error_log
   };
+}
+
+function buildErrorLog(existing: string | null | undefined, message: string): string {
+  const timestamp = new Date().toISOString();
+  return existing ? `${existing}\n[${timestamp}] ${message}` : `[${timestamp}] ${message}`;
 }
 
 export async function getTemplateById(id: number): Promise<NotionTemplateRecord | null> {
@@ -140,6 +149,64 @@ export async function storeGeneratedContent(id: number, payload: unknown): Promi
   );
 }
 
+export async function markPublished(id: number, notionShareLink: string): Promise<void> {
+  const db = await getDb();
+  const normalizedShareLink = notionShareLink.trim();
+
+  if (!normalizedShareLink) {
+    throw new Error("Notion share link must not be empty");
+  }
+
+  await db.run(
+    `
+      UPDATE notion_templates
+      SET status = 'published',
+          notion_share_link = ?,
+          next_retry_at = NULL,
+          last_successful_step = ?,
+          error_log = NULL
+      WHERE id = ?
+    `,
+    normalizedShareLink,
+    "notion-published",
+    id
+  );
+}
+
+export async function schedulePublishRetry(id: number, retryAtIso: string, reason: string): Promise<void> {
+  const db = await getDb();
+  const normalizedRetryAt = retryAtIso.trim();
+  const normalizedReason = reason.trim();
+
+  if (!normalizedRetryAt) {
+    throw new Error("Retry timestamp must not be empty");
+  }
+
+  if (!normalizedReason) {
+    throw new Error("Retry reason must not be empty");
+  }
+
+  const existing = await db.get<{ error_log: string | null }>(
+    "SELECT error_log FROM notion_templates WHERE id = ?",
+    id
+  );
+
+  await db.run(
+    `
+      UPDATE notion_templates
+      SET status = 'generating',
+          next_retry_at = ?,
+          error_log = ?,
+          last_successful_step = ?
+      WHERE id = ?
+    `,
+    normalizedRetryAt,
+    buildErrorLog(existing?.error_log, `Publish retry scheduled: ${normalizedReason}`),
+    "publish-retry-scheduled",
+    id
+  );
+}
+
 export async function logError(id: number, error: string): Promise<void> {
   const db = await getDb();
   const errorMessage = error.trim();
@@ -153,15 +220,14 @@ export async function logError(id: number, error: string): Promise<void> {
     id
   );
 
-  const timestamp = new Date().toISOString();
-  const nextLog = existing?.error_log
-    ? `${existing.error_log}\n[${timestamp}] ${errorMessage}`
-    : `[${timestamp}] ${errorMessage}`;
+  const nextLog = buildErrorLog(existing?.error_log, errorMessage);
 
   await db.run(
     `
       UPDATE notion_templates
-      SET status = 'failed', error_log = ?
+      SET status = 'failed',
+          next_retry_at = NULL,
+          error_log = ?
       WHERE id = ?
     `,
     nextLog,
@@ -176,7 +242,14 @@ export async function getRecoveryState(): Promise<NotionTemplateRecord | null> {
       SELECT *
       FROM notion_templates
       WHERE status != 'published'
-      ORDER BY id ASC
+      ORDER BY
+        CASE
+          WHEN next_retry_at IS NOT NULL AND datetime(next_retry_at) <= datetime('now') THEN 0
+          WHEN next_retry_at IS NOT NULL THEN 1
+          ELSE 2
+        END ASC,
+        COALESCE(next_retry_at, created_at) ASC,
+        id ASC
       LIMIT 1
     `
   );
@@ -234,4 +307,121 @@ export async function generateOwnerReport(): Promise<OwnerReport> {
         }
       : null
   };
+}
+
+// --- Phase 2: Prospect state helpers ---
+
+type RawProspectRow = {
+  id: number;
+  template_id: number;
+  platform: string;
+  username: string;
+  post_url: string | null;
+  post_context: string | null;
+  dm_status: string;
+  initial_dm_sent_at: string | null;
+  last_interaction_at: string | null;
+  follow_up_due_at: string | null;
+  dm_count: number;
+  created_at: string;
+};
+
+function toProspectRecord(row: RawProspectRow): ProspectRecord {
+  return {
+    id: row.id,
+    template_id: row.template_id,
+    platform: row.platform as 'twitter' | 'reddit',
+    username: row.username,
+    post_url: row.post_url,
+    post_context: row.post_context,
+    dm_status: row.dm_status as ProspectStatus,
+    initial_dm_sent_at: row.initial_dm_sent_at,
+    last_interaction_at: row.last_interaction_at,
+    follow_up_due_at: row.follow_up_due_at,
+    dm_count: row.dm_count,
+    created_at: row.created_at,
+  };
+}
+
+export async function getQueuedProspects(limit = 50): Promise<ProspectRecord[]> {
+  const db = await getDb();
+  const rows = await db.all<RawProspectRow[]>(
+    `SELECT * FROM prospects WHERE dm_status = 'queued' ORDER BY created_at ASC LIMIT ?`,
+    limit
+  );
+  return rows.map(toProspectRecord);
+}
+
+export async function updateProspectDmStatus(
+  prospectId: number,
+  status: ProspectStatus,
+  extras: {
+    initial_dm_sent_at?: string;
+    last_interaction_at?: string;
+    follow_up_due_at?: string;
+  } = {}
+): Promise<void> {
+  const db = await getDb();
+  await db.run(
+    `UPDATE prospects
+     SET dm_status = ?,
+         initial_dm_sent_at = COALESCE(?, initial_dm_sent_at),
+         last_interaction_at = COALESCE(?, last_interaction_at),
+         follow_up_due_at = COALESCE(?, follow_up_due_at)
+     WHERE id = ?`,
+    status,
+    extras.initial_dm_sent_at ?? null,
+    extras.last_interaction_at ?? null,
+    extras.follow_up_due_at ?? null,
+    prospectId
+  );
+}
+
+export async function getProspectById(prospectId: number): Promise<ProspectRecord | null> {
+  const db = await getDb();
+  const row = await db.get<RawProspectRow>(
+    'SELECT * FROM prospects WHERE id = ?',
+    prospectId
+  );
+  return row ? toProspectRecord(row) : null;
+}
+
+export async function getProspectsNeedingFollowUp(): Promise<ProspectRecord[]> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  const rows = await db.all<RawProspectRow[]>(
+    `SELECT * FROM prospects
+     WHERE dm_status = 'dm_sent'
+     AND follow_up_due_at IS NOT NULL
+     AND follow_up_due_at <= ?
+     ORDER BY follow_up_due_at ASC`,
+    now
+  );
+  return rows.map(toProspectRecord);
+}
+
+export async function getProspectsWithReplies(): Promise<ProspectRecord[]> {
+  const db = await getDb();
+  const rows = await db.all<RawProspectRow[]>(
+    `SELECT * FROM prospects
+     WHERE dm_status IN ('replied', 'negotiating')
+     ORDER BY last_interaction_at DESC`
+  );
+  return rows.map(toProspectRecord);
+}
+
+export async function markProspectConverted(prospectId: number): Promise<void> {
+  const db = await getDb();
+  await db.run(
+    `UPDATE prospects SET dm_status = 'converted', last_interaction_at = ? WHERE id = ?`,
+    new Date().toISOString(), prospectId
+  );
+}
+
+export async function markProspectRejected(prospectId: number): Promise<void> {
+  const db = await getDb();
+  await db.run(
+    `UPDATE prospects SET dm_status = 'rejected', last_interaction_at = ? WHERE id = ?`,
+    new Date().toISOString(), prospectId
+  );
 }
