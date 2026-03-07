@@ -7,13 +7,20 @@
     "build": "tsc -p tsconfig.json",
     "verify:state": "tsx src/scripts/verify-state.ts",
     "verify:generator": "tsx src/scripts/verify-generator.ts",
+    "verify:publish": "tsx src/scripts/verify-publish.ts",
+    "verify:prospect-discovery": "tsx src/scripts/verify-prospect-discovery.ts",
+    "verify:dm-login": "tsx src/scripts/verify-dm-login.ts",
+    "verify:negotiation": "tsx src/scripts/verify-negotiation.ts",
     "generate:template": "tsx src/services/generator.ts",
     "scrape:trends": "tsx src/services/scraper.ts",
     "scrape:reddit": "tsx src/services/scraper.ts reddit \"how to organize\""
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.78.0",
+    "@notionhq/client": "^2.3.0",
+    "openai": "^6.27.0",
     "playwright": "^1.58.2",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
     "sqlite": "^5.1.1",
     "sqlite3": "^5.1.7"
   },
