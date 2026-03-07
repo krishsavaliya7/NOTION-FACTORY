@@ -5,19 +5,20 @@
 See: .planning/PROJECT.md (updated 2026-03-06)
 
 **Core value:** A fully automated, zero-cost pipeline for researching, creating, and selling Notion templates through autonomous agent orchestration and browser-based social media outreach.
-**Current focus:** Phase 1: Core Foundation & Creation Logic
+**Current focus:** Phase 2: Browser Automation & Outreach
 
 ## Progress Tracking
 
 ### Phase 1: Core Foundation & Creation Logic
 - Status: Complete
 - Goal: Build the state tracking, trend research, and programmatic Notion template generation capabilities.
-- Completed in this execution: `01-state-tracking-PLAN.md`, `02-trend-research-PLAN.md`, `03-template-generation-PLAN.md` (Planner -> Worker generation with persisted artifacts).
+- Completed in this execution: `04-notion-publish-integration-PLAN.md` (official Notion publish wiring, persisted share links, retry scheduling, and publish-path verification).
 - Next plan: None (phase complete)
 
 ### Phase 2: Browser Automation & Outreach
-- Status: Pending
+- Status: In Progress (1/3 plans complete)
 - Goal: Implement the Playwright-based system for social account login, prospect discovery, and conversational DMs.
+- Completed: `02-01-prospect-discovery-PLAN.md` — Reddit prospect discovery with stealth browser + JSON fallback, SQLite persistence, deduplication
 
 ### Phase 3: Orchestration & Execution Loop
 - Status: Pending
@@ -25,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-03-06)
 
 ## Current Position
 
-- Phase: `01-core-foundation-creation-logic`
-- Last completed plan: `03-template-generation-PLAN.md`
-- Generated summary: `.planning/phases/01-core-foundation-creation-logic/03-template-generation-SUMMARY.md`
+- Phase: `02-browser-automation-outreach`
+- Last completed plan: `02-01-prospect-discovery-PLAN.md`
+- Generated summary: `.planning/phases/02-browser-automation-outreach/02-01-SUMMARY.md`
 
 ## Decisions Recorded
 
@@ -37,10 +38,14 @@ See: .planning/PROJECT.md (updated 2026-03-06)
 - Parse trend text into strict `topic_name`/`target_audience`/`pain_point` JSON before inserting ideas into state.
 - Use a Planner -> Worker multi-agent pipeline where planner returns structure JSON and workers generate page markdown.
 - Persist generation artifacts in SQLite `generated_content` to keep state machine traceable without new tables.
-- Keep `generating` as the post-generation status so later publish phases can materialize and ship content separately.
+- Publish via official `@notionhq/client` path and persist `notion_share_link` on success.
+- Persist `next_retry_at` with a 5-hour delay for retryable publish outcomes to preserve recovery continuity.
+- Keep `generating` when publish retry is scheduled so recovery flow can resume without data loss.
+- Wrap chromium.launch() in try/catch with JSON API fallback (chrome-headless-shell ICU fd error on Windows — matches scraper.ts pattern).
+- Dedup prospects by template_id+platform+username in DB to prevent duplicate outreach across discovery runs.
 
 ## Session Continuity
 
-- Last session: 2026-03-06
-- Stopped at: Completed 01-03-PLAN.md
+- Last session: 2026-03-07
+- Stopped at: Completed 02-01-prospect-discovery-PLAN.md
 - Resume file: None
