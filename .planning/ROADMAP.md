@@ -35,8 +35,18 @@ Success criteria:
 1. Manager agent successfully delegates the "Research -> Create" task to the creation logic.
 2. Manager seamlessly triggers the "Outreach" logic after a template is published, completing a full autonomous loop cycle.
 
+### Phase 2 Plans
+
+**Plans:** 3 plans (3 sequential waves)
+
+Plans:
+- [x] 02-01-prospect-discovery-PLAN.md — Extend DB schema, add ProspectRecord types, build prospect discovery service (Reddit + Twitter/X stealth search)
+- [x] 02-02-browser-login-dm-PLAN.md — Stealth Playwright login/session management, initial DM sending with rate limiting
+- [x] 02-03-negotiation-loop-PLAN.md — OpenAI-driven conversation loop, reply polling, follow-up scheduling, converted/rejected tracking
+
 ## Plan Progress
 
 | Phase | Plans Complete | Total Plans | Status | Last Update |
 |-------|----------------|-------------|--------|-------------|
-| 01-core-foundation-creation-logic | 3 | 3 | Complete | 2026-03-06 |
+| 01-core-foundation-creation-logic | 4 | 4 | Complete | 2026-03-06 |
+| 02-browser-automation-outreach | 3 | 3 | Complete | 2026-03-07 |

@@ -16,9 +16,11 @@ See: .planning/PROJECT.md (updated 2026-03-06)
 - Next plan: None (phase complete)
 
 ### Phase 2: Browser Automation & Outreach
-- Status: In Progress (1/3 plans complete)
+- Status: Complete (3/3 plans complete)
 - Goal: Implement the Playwright-based system for social account login, prospect discovery, and conversational DMs.
 - Completed: `02-01-prospect-discovery-PLAN.md` — Reddit prospect discovery with stealth browser + JSON fallback, SQLite persistence, deduplication
+- Completed: `02-02-browser-login-dm-PLAN.md` — Stealth login/session persistence, DM sending, rate limiting, DM login verification
+- Completed: `02-03-negotiation-loop-PLAN.md` — OpenAI-backed negotiation loop, conversation guardrails, dry-run negotiation verification
 
 ### Phase 3: Orchestration & Execution Loop
 - Status: Pending
@@ -27,8 +29,8 @@ See: .planning/PROJECT.md (updated 2026-03-06)
 ## Current Position
 
 - Phase: `02-browser-automation-outreach`
-- Last completed plan: `02-01-prospect-discovery-PLAN.md`
-- Generated summary: `.planning/phases/02-browser-automation-outreach/02-01-SUMMARY.md`
+- Last completed plan: `02-03-negotiation-loop-PLAN.md`
+- Generated summary: `.planning/phases/02-browser-automation-outreach/02-03-SUMMARY.md`
 
 ## Decisions Recorded
 
@@ -43,9 +45,12 @@ See: .planning/PROJECT.md (updated 2026-03-06)
 - Keep `generating` when publish retry is scheduled so recovery flow can resume without data loss.
 - Wrap chromium.launch() in try/catch with JSON API fallback (chrome-headless-shell ICU fd error on Windows — matches scraper.ts pattern).
 - Dedup prospects by template_id+platform+username in DB to prevent duplicate outreach across discovery runs.
+- Keep legacy state exports intact while adding OUTR-03 negotiation helpers and compatibility wrappers.
+- Add negotiation guardrails with one retry + fallback reply for resilient OpenAI failure handling.
+- Ensure verify-negotiation remains dry-run only and exits 0 when OPENAI_API_KEY is missing.
 
 ## Session Continuity
 
 - Last session: 2026-03-07
-- Stopped at: Completed 02-01-prospect-discovery-PLAN.md
+- Stopped at: Completed 02-03-negotiation-loop-PLAN.md
 - Resume file: None
