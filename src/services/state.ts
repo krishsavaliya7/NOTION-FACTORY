@@ -388,14 +388,12 @@ export async function getProspectById(prospectId: number): Promise<ProspectRecor
 
 export async function getProspectsNeedingFollowUp(): Promise<ProspectRecord[]> {
   const db = await getDb();
-  const now = new Date().toISOString();
   const rows = await db.all<RawProspectRow[]>(
     `SELECT * FROM prospects
-     WHERE dm_status = 'dm_sent'
-     AND follow_up_due_at IS NOT NULL
-     AND follow_up_due_at <= ?
-     ORDER BY follow_up_due_at ASC`,
-    now
+      WHERE dm_status = 'dm_sent'
+      AND follow_up_due_at IS NOT NULL
+      AND datetime(follow_up_due_at) <= datetime('now')
+      ORDER BY follow_up_due_at ASC`,
   );
   return rows.map(toProspectRecord);
 }
@@ -404,24 +402,50 @@ export async function getProspectsWithReplies(): Promise<ProspectRecord[]> {
   const db = await getDb();
   const rows = await db.all<RawProspectRow[]>(
     `SELECT * FROM prospects
-     WHERE dm_status IN ('replied', 'negotiating')
-     ORDER BY last_interaction_at DESC`
+      WHERE dm_status = 'replied'
+      ORDER BY last_interaction_at ASC`
   );
   return rows.map(toProspectRecord);
 }
 
-export async function markProspectConverted(prospectId: number): Promise<void> {
+export async function scheduleFollowUp(prospectId: number): Promise<void> {
   const db = await getDb();
   await db.run(
-    `UPDATE prospects SET dm_status = 'converted', last_interaction_at = ? WHERE id = ?`,
-    new Date().toISOString(), prospectId
+    `UPDATE prospects
+     SET follow_up_due_at = datetime('now', '+48 hours')
+     WHERE id = ?`,
+    prospectId
   );
 }
 
-export async function markProspectRejected(prospectId: number): Promise<void> {
+export async function markConverted(prospectId: number): Promise<void> {
   const db = await getDb();
   await db.run(
-    `UPDATE prospects SET dm_status = 'rejected', last_interaction_at = ? WHERE id = ?`,
-    new Date().toISOString(), prospectId
+    `UPDATE prospects
+     SET dm_status = 'converted',
+         last_interaction_at = ?
+     WHERE id = ?`,
+    new Date().toISOString(),
+    prospectId
   );
+}
+
+export async function markRejected(prospectId: number): Promise<void> {
+  const db = await getDb();
+  await db.run(
+    `UPDATE prospects
+     SET dm_status = 'rejected',
+         last_interaction_at = ?
+     WHERE id = ?`,
+    new Date().toISOString(),
+    prospectId
+  );
+}
+
+export async function markProspectConverted(prospectId: number): Promise<void> {
+  await markConverted(prospectId);
+}
+
+export async function markProspectRejected(prospectId: number): Promise<void> {
+  await markRejected(prospectId);
 }
