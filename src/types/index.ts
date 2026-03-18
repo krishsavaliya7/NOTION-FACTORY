@@ -12,6 +12,7 @@ export interface NotionTemplateRecord {
   id: number;
   topic: string;
   status: NotionTemplateStatus;
+  price: number;
   gumroad_link: string | null;
   notion_share_link: string | null;
   next_retry_at: string | null;

@@ -13,7 +13,10 @@
     "verify:negotiation": "tsx src/scripts/verify-negotiation.ts",
     "generate:template": "tsx src/services/generator.ts",
     "scrape:trends": "tsx src/services/scraper.ts",
-    "scrape:reddit": "tsx src/services/scraper.ts reddit \"how to organize\""
+    "scrape:reddit": "tsx src/services/scraper.ts reddit \"how to organize\"",
+    "cycle:create": "tsx src/scripts/cycle-create.ts",
+    "cycle:outreach": "tsx src/scripts/cycle-outreach.ts",
+    "report": "tsx src/scripts/report.ts"
   },
   "dependencies": {
     "@notionhq/client": "^2.3.0",

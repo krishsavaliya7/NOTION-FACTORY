@@ -47,6 +47,7 @@ function toRecord(row: RawNotionTemplateRow): NotionTemplateRecord {
     id: row.id,
     topic: row.topic,
     status: row.status,
+    price: (row as any).price ?? 0,
     gumroad_link: row.gumroad_link,
     notion_share_link: row.notion_share_link,
     next_retry_at: row.next_retry_at,
@@ -448,4 +449,53 @@ export async function markProspectConverted(prospectId: number): Promise<void> {
 
 export async function markProspectRejected(prospectId: number): Promise<void> {
   await markRejected(prospectId);
+}
+
+// --- Phase 3: Orchestration helpers ---
+
+export async function getLatestActiveTemplate(): Promise<NotionTemplateRecord | null> {
+  const db = await getDb();
+  const row = await db.get<RawNotionTemplateRow>(
+    `SELECT * FROM notion_templates
+     WHERE status = 'published'
+       AND datetime(created_at) >= datetime('now', '-7 days')
+     ORDER BY created_at DESC
+     LIMIT 1`
+  );
+  return row ? toRecord(row) : null;
+}
+
+export async function getReportStats(): Promise<{
+  templates: { status: string; count: number; is_today: boolean }[];
+  outreach: { dm_status: string; count: number; is_today: boolean }[];
+  last_error: string | null;
+}> {
+  const db = await getDb();
+  const allTemplates = await db.all<{ status: string; count: number }[]>(
+    "SELECT status, COUNT(*) as count FROM notion_templates GROUP BY status"
+  );
+  const todayTemplates = await db.all<{ status: string; count: number }[]>(
+    "SELECT status, COUNT(*) as count FROM notion_templates WHERE date(created_at) = date('now') GROUP BY status"
+  );
+  const allOutreach = await db.all<{ dm_status: string; count: number }[]>(
+    "SELECT dm_status, COUNT(*) as count FROM prospects GROUP BY dm_status"
+  );
+  const todayOutreach = await db.all<{ dm_status: string; count: number }[]>(
+    "SELECT dm_status, COUNT(*) as count FROM prospects WHERE date(initial_dm_sent_at) = date('now') GROUP BY dm_status"
+  );
+  const lastError = await db.get<{ error_log: string | null }>(
+    "SELECT error_log FROM notion_templates WHERE error_log IS NOT NULL ORDER BY created_at DESC LIMIT 1"
+  );
+
+  return {
+    templates: [
+      ...allTemplates.map((r) => ({ ...r, is_today: false })),
+      ...todayTemplates.map((r) => ({ ...r, is_today: true })),
+    ],
+    outreach: [
+      ...allOutreach.map((r) => ({ ...r, is_today: false })),
+      ...todayOutreach.map((r) => ({ ...r, is_today: true })),
+    ],
+    last_error: lastError?.error_log ?? null,
+  };
 }

@@ -72,6 +72,13 @@ async function ensureNextRetryAtColumn(db: SqliteDb): Promise<void> {
   }
 }
 
+async function ensurePriceColumn(db: SqliteDb): Promise<void> {
+  const columns = await db.all<Array<{ name: string }>>("PRAGMA table_info(notion_templates)");
+  if (!columns.some((column) => column.name === "price")) {
+    await db.exec("ALTER TABLE notion_templates ADD COLUMN price REAL DEFAULT 0;");
+  }
+}
+
 async function ensureProspectsTable(db: SqliteDb): Promise<void> {
   await db.exec(CREATE_PROSPECTS_TABLE_SQL);
 }
@@ -97,6 +104,7 @@ export async function initDb(): Promise<SqliteDb> {
   await db.exec(CREATE_TABLE_SQL);
   await ensureGeneratedContentColumn(db);
   await ensureNextRetryAtColumn(db);
+  await ensurePriceColumn(db);
   await ensureProspectsTable(db);
   await ensureConversationsTable(db);
 
