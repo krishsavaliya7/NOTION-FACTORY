@@ -1,11 +1,16 @@
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import {
   getTemplateById,
   logError,
+  markPublished,
   recordSuccess,
+  schedulePublishRetry,
   storeGeneratedContent,
   updateStatus
 } from "./state";
+import { publishGeneratedTemplate } from "./notion";
+import { listTemplateOnGumroad } from "./gumroad";
+import type { NotionPublishInput, NotionPublishOutcome } from "../types";
 
 export interface PlannerInput {
   topic: string;
@@ -53,31 +58,16 @@ export interface TemplateGenerationResult extends GeneratedTemplatePayload {
   generated_at: string;
 }
 
-const PLANNER_SYSTEM_PROMPT =
-  "You are a Notion template planner agent. Return strict JSON only with keys template_title, template_purpose, datasets, pages. " +
-  "Create flexible, niche-specific structure based on the provided pain point. Avoid generic boilerplate layouts.";
+export type PublishTemplateFn = (input: NotionPublishInput) => Promise<NotionPublishOutcome>;
 
-const WORKER_SYSTEM_PROMPT =
-  "You are a Notion template content worker. Return markdown only. " +
-  "Write practical, implementation-ready content for one page based on the planner structure and audience pain point.";
-
-const DEFAULT_ANTHROPIC_MODELS = [
-  "claude-sonnet-4-5"
-] as const;
-
-export function getAnthropicClient(): Anthropic | null {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey) {
-    return null;
-  }
-
-  return new Anthropic({ apiKey });
+export interface GenerateTemplateOptions {
+  publisher?: PublishTemplateFn;
 }
 
-export function getCandidateModels(): string[] {
-  return [process.env.ANTHROPIC_MODEL?.trim(), ...DEFAULT_ANTHROPIC_MODELS].filter(
-    (value, index, array): value is string => !!value && array.indexOf(value) === index
-  );
+const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
+
+function normalizeText(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
 function parseJsonObject(text: string): unknown {
@@ -93,8 +83,39 @@ function parseJsonObject(text: string): unknown {
   return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
 }
 
-function normalizeText(value: string | null | undefined): string {
-  return (value ?? "").replace(/\s+/g, " ").trim();
+function getOpenAIClient(): OpenAI | null {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) {
+    return null;
+  }
+
+  return new OpenAI({ apiKey });
+}
+
+async function runOpenAIText(systemPrompt: string, userPrompt: string, jsonMode = false): Promise<string | null> {
+  const client = getOpenAIClient();
+  if (!client) {
+    return null;
+  }
+
+  const model = process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
+
+  try {
+    const response = await client.chat.completions.create({
+      model,
+      temperature: 0.3,
+      response_format: jsonMode ? { type: "json_object" } : undefined,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
+      ]
+    });
+
+    const content = response.choices[0]?.message?.content?.trim();
+    return content || null;
+  } catch {
+    return null;
+  }
 }
 
 function fallbackPlannedTemplate(input: PlannerInput): PlannedTemplate {
@@ -218,62 +239,26 @@ function toPlannedTemplate(value: unknown, fallback: PlannerInput): PlannedTempl
   };
 }
 
-async function runAgent(systemPrompt: string, userPrompt: string): Promise<string | null> {
-  const anthropic = getAnthropicClient();
-  if (!anthropic) {
-    return null;
-  }
-
-  let lastError: Error | null = null;
-  for (const model of getCandidateModels()) {
-    try {
-      const response = await anthropic.messages.create({
-        model,
-        max_tokens: 1200,
-        temperature: 0.3,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userPrompt }]
-      });
-
-      const text = response.content
-        .filter((block): block is Anthropic.TextBlock => block.type === "text")
-        .map((block) => block.text)
-        .join("\n")
-        .trim();
-
-      if (text) {
-        return text;
-      }
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-    }
-  }
-
-  if (lastError) {
-    return null;
-  }
-
-  return null;
-}
-
 export async function planTemplateStructure(input: PlannerInput): Promise<PlannedTemplate> {
+  const systemPrompt =
+    "You are a Notion template planner agent. Return strict JSON with keys template_title, template_purpose, datasets, pages. " +
+    "Create flexible, niche-specific structure based on the provided pain point.";
   const userPrompt =
     `Topic: ${input.topic}\n` +
     `Target audience: ${input.target_audience}\n` +
     `Pain point: ${input.pain_point}\n\n` +
-    "Return strict JSON with flexible Notion structure. Include at least one database and two pages. " +
-    "Each page needs id, title, goal, and sections array.";
+    "Return strict JSON. Include at least one dataset and two pages. Each page needs id, title, goal, sections array.";
 
-  const raw = await runAgent(PLANNER_SYSTEM_PROMPT, userPrompt);
+  const raw = await runOpenAIText(systemPrompt, userPrompt, true);
   if (!raw) {
-    return fallbackPlannedTemplate(input);
+    return toPlannedTemplate(null, input);
   }
 
   try {
     const parsed = parseJsonObject(raw);
     return toPlannedTemplate(parsed, input);
   } catch {
-    return fallbackPlannedTemplate(input);
+    return toPlannedTemplate(null, input);
   }
 }
 
@@ -312,6 +297,9 @@ export async function generatePageContent(
   plan: PlannedTemplate,
   page: PlannedPage
 ): Promise<GeneratedPageContent> {
+  const systemPrompt =
+    "You are a Notion template content worker. Return markdown only. " +
+    "Write practical, implementation-ready content for one page based on the planner structure and audience pain point.";
   const userPrompt =
     `Template title: ${plan.template_title}\n` +
     `Template purpose: ${plan.template_purpose}\n` +
@@ -321,9 +309,8 @@ export async function generatePageContent(
     `Page title: ${page.title}\n` +
     `Page goal: ${page.goal}\n` +
     `Sections: ${page.sections.join(", ")}\n\n` +
-    "Generate markdown for this single page. Include practical guidance, checklists, and examples tied to the topic.";
-
-  const raw = await runAgent(WORKER_SYSTEM_PROMPT, userPrompt);
+    "Generate markdown for this page. Include practical guidance, checklists, and examples tied to the topic.";
+  const raw = await runOpenAIText(systemPrompt, userPrompt, false);
 
   return {
     page_id: page.id,
@@ -357,11 +344,16 @@ function inferPlannerInput(topic: string): PlannerInput {
   };
 }
 
-export async function generateTemplateContent(topicId: number): Promise<TemplateGenerationResult> {
+export async function generateTemplateContent(
+  topicId: number,
+  options: GenerateTemplateOptions = {}
+): Promise<TemplateGenerationResult> {
   const record = await getTemplateById(topicId);
   if (!record) {
     throw new Error(`Template topic ${topicId} not found`);
   }
+
+  const publisher = options.publisher ?? publishGeneratedTemplate;
 
   await updateStatus(topicId, "generating");
   await recordSuccess(topicId, "generation-started");
@@ -379,6 +371,35 @@ export async function generateTemplateContent(topicId: number): Promise<Template
 
     await storeGeneratedContent(topicId, result);
     await recordSuccess(topicId, "generation-complete");
+
+    const publishOutcome = await publisher({
+      topicId,
+      topic: record.topic,
+      templateTitle: result.plan.template_title,
+      generatedAt: result.generated_at,
+      pages: result.pages.map((page) => ({
+        title: page.title,
+        markdown: page.markdown
+      }))
+    });
+
+    if (publishOutcome.status === "published") {
+      await markPublished(topicId, publishOutcome.notionShareLink);
+      await recordSuccess(topicId, "publish-complete");
+
+      // Auto-list on Gumroad after successful Notion publish
+      const gumroadResult = await listTemplateOnGumroad(topicId);
+      if (gumroadResult.status === "listed") {
+        await recordSuccess(topicId, "gumroad-listed");
+      } else {
+        await logError(topicId, `Gumroad listing skipped: ${gumroadResult.reason ?? "unknown"}`);
+      }
+    } else if (publishOutcome.status === "retry_scheduled") {
+      const retryAt = new Date(Date.now() + publishOutcome.retryAfterHours * 60 * 60 * 1000).toISOString();
+      await schedulePublishRetry(topicId, retryAt, publishOutcome.reason);
+    } else {
+      await logError(topicId, `Template publish failed: ${publishOutcome.reason}`);
+    }
 
     return result;
   } catch (error) {

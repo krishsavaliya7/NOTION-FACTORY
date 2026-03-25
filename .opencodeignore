@@ -1,0 +1,10 @@
+﻿dist/
+build/
+.planning/
+.data/
+.code-review-graph/
+package-lock.json
+bun.lock
+.opencode/
+.env
+.env.*

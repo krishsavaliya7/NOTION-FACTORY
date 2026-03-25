@@ -13,8 +13,8 @@ async function runVerification(): Promise<void> {
     throw new Error("Generated record not found");
   }
 
-  if (stored.status !== "generating") {
-    throw new Error(`Expected status generating, received ${stored.status}`);
+  if (stored.status !== "generating" && stored.status !== "published") {
+    throw new Error(`Expected status generating or published, received ${stored.status}`);
   }
 
   if (!stored.generated_content || typeof stored.generated_content !== "object") {

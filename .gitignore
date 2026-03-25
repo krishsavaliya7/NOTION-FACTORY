@@ -1,4 +1,15 @@
 node_modules/
 dist/
 .env
-.data/sessions/
+.claude
+.code-review-graph
+.planning
+.env-backup
+build/
+.data/
+package-lock.json
+bun.lock
+.opencode/
+.env
+.env.*
+

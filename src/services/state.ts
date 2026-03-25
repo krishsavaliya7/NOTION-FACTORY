@@ -310,6 +310,27 @@ export async function generateOwnerReport(): Promise<OwnerReport> {
   };
 }
 
+export async function updateGumroadLink(id: number, gumroadUrl: string): Promise<void> {
+  const db = await getDb();
+  const normalizedUrl = gumroadUrl.trim();
+
+  if (!normalizedUrl) {
+    throw new Error("Gumroad URL must not be empty");
+  }
+
+  await db.run(
+    `
+      UPDATE notion_templates
+      SET gumroad_link = ?,
+          last_successful_step = ?
+      WHERE id = ?
+    `,
+    normalizedUrl,
+    "gumroad-listed",
+    id
+  );
+}
+
 // --- Phase 2: Prospect state helpers ---
 
 type RawProspectRow = {

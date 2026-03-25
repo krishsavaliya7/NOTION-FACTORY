@@ -1,5 +1,5 @@
 import { chromium, type Browser, type BrowserContext } from "playwright";
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { createIdea } from "./state";
 import type { NotionTemplateRecord } from "../types";
 
@@ -34,12 +34,6 @@ const USER_AGENTS = [
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-] as const;
-
-const DEFAULT_ANTHROPIC_MODELS = [
-  "claude-sonnet-4-5",
-  "claude-3-7-sonnet-latest",
-  "claude-3-5-haiku-20241022"
 ] as const;
 
 function randomBetween(min: number, max: number): number {
@@ -77,19 +71,6 @@ function ensureValidTopic(topic: ExtractedTopic): ExtractedTopic {
   return normalized;
 }
 
-function parseJsonObject(text: string): unknown {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidate = fenced?.[1] ?? text;
-  const firstBrace = candidate.indexOf("{");
-  const lastBrace = candidate.lastIndexOf("}");
-
-  if (firstBrace === -1 || lastBrace === -1 || firstBrace >= lastBrace) {
-    throw new Error("No JSON object found in topic extraction response");
-  }
-
-  return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
-}
-
 function fallbackTopicExtraction(rawText: string): ExtractedTopic {
   const lines = rawText
     .split("\n")
@@ -103,6 +84,62 @@ function fallbackTopicExtraction(rawText: string): ExtractedTopic {
     target_audience: "Busy professionals and creators",
     pain_point: "Scattered workflows and difficulty keeping tasks organized"
   };
+}
+
+const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
+
+function getOpenAIClient(): OpenAI | null {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) {
+    return null;
+  }
+
+  return new OpenAI({ apiKey });
+}
+
+async function extractTopicWithOpenAI(rawText: string): Promise<ExtractedTopic | null> {
+  const client = getOpenAIClient();
+  if (!client) {
+    return null;
+  }
+
+  const model = process.env.OPENAI_MODEL?.trim() || DEFAULT_OPENAI_MODEL;
+
+  try {
+    const response = await client.chat.completions.create({
+      model,
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content:
+            "You analyze social media pain points and return JSON only. Required keys: topic_name, target_audience, pain_point."
+        },
+        {
+          role: "user",
+          content:
+            "You are given social media posts. Identify one high-value Notion template opportunity. " +
+            "Return strictly valid JSON with keys topic_name, target_audience, pain_point.\n\n" +
+            `Posts:\n${rawText}`
+        }
+      ]
+    });
+
+    const content = response.choices[0]?.message?.content?.trim();
+    if (!content) {
+      return null;
+    }
+
+    const parsed = JSON.parse(content) as Partial<ExtractedTopic>;
+    return ensureValidTopic({
+      topic_name: parsed.topic_name ?? "",
+      target_audience: parsed.target_audience ?? "",
+      pain_point: parsed.pain_point ?? ""
+    });
+  } catch {
+    return null;
+  }
 }
 
 async function scrapeReddit(query: string): Promise<ScrapeResult> {
@@ -265,69 +302,12 @@ export async function extractTopicFromScrape(rawText: string): Promise<Extracted
     throw new Error("Cannot extract topic from empty scrape output");
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-
-  if (!apiKey) {
-    return fallbackTopicExtraction(normalizedRawText);
+  const extracted = await extractTopicWithOpenAI(normalizedRawText);
+  if (extracted) {
+    return extracted;
   }
 
-  const anthropic = new Anthropic({ apiKey });
-  const candidateModels = [process.env.ANTHROPIC_MODEL?.trim(), ...DEFAULT_ANTHROPIC_MODELS].filter(
-    (value, index, array): value is string => !!value && array.indexOf(value) === index
-  );
-
-  let response: Awaited<ReturnType<typeof anthropic.messages.create>> | null = null;
-  let lastError: Error | null = null;
-
-  for (const model of candidateModels) {
-    try {
-      response = await anthropic.messages.create({
-        model,
-        max_tokens: 400,
-        temperature: 0.2,
-        system:
-          "You analyze social media pain points and return JSON only. Output keys must be topic_name, target_audience, pain_point.",
-        messages: [
-          {
-            role: "user",
-            content:
-              `You are given social media posts. Identify one high-value Notion template opportunity. ` +
-              `Return strictly valid JSON with these keys: topic_name, target_audience, pain_point.\n\n` +
-              `Posts:\n${normalizedRawText}`
-          }
-        ]
-      });
-      break;
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-    }
-  }
-
-  if (!response) {
-    if (lastError) {
-      return fallbackTopicExtraction(normalizedRawText);
-    }
-
-    throw new Error("Failed to extract topic via LLM");
-  }
-
-  const text = response.content
-    .filter((block): block is Anthropic.TextBlock => block.type === "text")
-    .map((block) => block.text)
-    .join("\n")
-    .trim();
-
-  const parsed = parseJsonObject(text);
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("Topic extraction response is not an object");
-  }
-
-  const extracted = parsed as Partial<ExtractedTopic>;
-  return ensureValidTopic({
-    topic_name: extracted.topic_name ?? "",
-    target_audience: extracted.target_audience ?? "",
-    pain_point: extracted.pain_point ?? ""
-  });
+  return ensureValidTopic(fallbackTopicExtraction(normalizedRawText));
 }
 
 export async function researchAndStoreTopic(
